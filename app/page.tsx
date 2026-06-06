@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   currentReadings,
   generateHistoricalData,
+  generatePrediction,
   sensorNodes,
   riskConfig,
   type SensorReading,
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 import dynamic from "next/dynamic";
 import FloatingAI from "@/components/FloatingAI";
 import FloatingAlerts from "@/components/FloatingAlerts";
+import PredictionPanel from "@/components/PredictionPanel";
 
 const SensorCharts = dynamic(() => import("@/components/SensorCharts"), { ssr: false });
 const ForestMap    = dynamic(() => import("@/components/ForestMap"),    { ssr: false });
@@ -211,10 +213,13 @@ function NodeList() {
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 export default function Dashboard() {
   const [chartData, setChartData] = useState<SensorReading[]>([]);
+  const [prediction, setPrediction] = useState<ReturnType<typeof generatePrediction> | null>(null);
   const [time, setTime] = useState("");
 
   useEffect(() => {
-    setChartData(generateHistoricalData());
+    const data = generateHistoricalData();
+    setChartData(data);
+    setPrediction(generatePrediction(data));
     setTime(new Date().toLocaleTimeString("es-MX"));
     const iv = setInterval(() => setTime(new Date().toLocaleTimeString("es-MX")), 1000);
     return () => clearInterval(iv);
@@ -316,6 +321,10 @@ export default function Dashboard() {
                 <ForestMap />
               </div>
             </div>
+
+            {prediction && (
+              <PredictionPanel hours={prediction.hours} currentRisk={cur.riskLevel} />
+            )}
 
             <div className="card p-5">
               <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-4">

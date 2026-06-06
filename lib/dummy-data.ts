@@ -44,24 +44,72 @@ export function getRiskLevel(temp: number, humidity: number, smoke: number): Ris
 export function generateHistoricalData(): SensorReading[] {
   const now = new Date();
   const readings: SensorReading[] = [];
-  let temp = 28, humidity = 52, pressure = 1012, smoke = 85;
+
+  // Hora actual en decimal (ej. 14.5 = 2:30 pm)
+  const currentHour = now.getHours() + now.getMinutes() / 60;
+
   for (let i = 59; i >= 0; i--) {
-    temp = Math.max(18, Math.min(50, temp + (Math.random() - 0.45) * 1.5));
-    humidity = Math.max(10, Math.min(95, humidity + (Math.random() - 0.5) * 2));
-    pressure = Math.max(990, Math.min(1030, pressure + (Math.random() - 0.5) * 0.8));
-    smoke = Math.max(30, Math.min(500, smoke + (Math.random() - 0.45) * 15));
     const ts = subMinutes(now, i * 5);
+    const hour = ts.getHours() + ts.getMinutes() / 60;
+
+    // Curva de temperatura realista: mínimo ~6am, máximo ~14-15h
+    const tempBase = 22 + 14 * Math.sin(((hour - 6) / 24) * Math.PI * 1.3);
+
+    // Eventos: pico de humo entre hace 45-30 min (simula un conato detectado)
+    const esEvento = i >= 6 && i <= 9;
+    const smokeEvento = esEvento ? 180 + Math.random() * 120 : 0;
+
+    const temp     = parseFloat((tempBase + (Math.random() - 0.5) * 1.2).toFixed(1));
+    // Humedad inversamente proporcional a temp + ruido
+    const humidity = parseFloat(Math.max(15, Math.min(85,
+      78 - (temp - 18) * 1.6 + (Math.random() - 0.5) * 4
+    )).toFixed(1));
+    const pressure = parseFloat((1008 + (Math.random() - 0.5) * 3).toFixed(1));
+    const smoke    = Math.round(Math.max(30,
+      60 + (temp - 22) * 3.5 + smokeEvento + (Math.random() - 0.4) * 18
+    ));
+
     readings.push({
       timestamp: format(ts, "HH:mm"),
-      temperature: parseFloat(temp.toFixed(1)),
-      humidity: parseFloat(humidity.toFixed(1)),
-      pressure: parseFloat(pressure.toFixed(1)),
-      smoke: Math.round(smoke),
+      temperature: temp,
+      humidity,
+      pressure,
+      smoke,
       riskLevel: getRiskLevel(temp, humidity, smoke),
       location: "Nodo 1 - La Malinche Norte",
     });
   }
   return readings;
+}
+
+// Genera predicción simple para las próximas N horas basada en tendencia
+export function generatePrediction(history: SensorReading[]): {
+  hours: { label: string; temperature: number; humidity: number; smoke: number; riskLevel: RiskLevel }[]
+} {
+  const last = history.slice(-12); // últimos 60 min
+  const first = last[0];
+  const latest = last[last.length - 1];
+
+  // Tendencia por minuto
+  const dTemp  = (latest.temperature - first.temperature) / last.length;
+  const dHum   = (latest.humidity    - first.humidity)    / last.length;
+  const dSmoke = (latest.smoke       - first.smoke)       / last.length;
+
+  const hours = [1, 2, 3, 4].map(h => {
+    const steps = h * 12; // cada 5 min
+    const temp  = parseFloat(Math.min(50, Math.max(15, latest.temperature + dTemp * steps)).toFixed(1));
+    const hum   = parseFloat(Math.min(95, Math.max(10, latest.humidity    + dHum   * steps)).toFixed(1));
+    const smoke = Math.round(Math.min(500, Math.max(20, latest.smoke      + dSmoke * steps)));
+    return {
+      label: `+${h}h`,
+      temperature: temp,
+      humidity: hum,
+      smoke,
+      riskLevel: getRiskLevel(temp, hum, smoke),
+    };
+  });
+
+  return { hours };
 }
 
 export const currentReadings: SensorReading = {

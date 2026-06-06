@@ -24,9 +24,19 @@ export default function ForestMap() {
       const L = await import("leaflet");
       if (cancelled || !containerRef.current) return;
 
+      // Bounding box de Tlaxcala
+      const tlaxcalaBounds = L.latLngBounds(
+        L.latLng(19.05, -98.78), // suroeste
+        L.latLng(19.75, -97.62)  // noreste
+      );
+
       map = L.map(containerRef.current, {
         center: [19.38, -98.18],
         zoom: 10,
+        minZoom: 10,
+        maxZoom: 15,
+        maxBounds: tlaxcalaBounds,
+        maxBoundsViscosity: 1.0, // no deja salir del estado
         zoomControl: true,
         attributionControl: true,
         preferCanvas: true,
