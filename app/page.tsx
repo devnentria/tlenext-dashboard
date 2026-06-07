@@ -10,6 +10,7 @@ import {
   type SensorReading,
   type RiskLevel,
 } from "@/lib/dummy-data";
+import type { WeatherForecast } from "@/app/api/weather/route";
 import { cn } from "@/lib/utils";
 import dynamic from "next/dynamic";
 import FloatingAI from "@/components/FloatingAI";
@@ -210,11 +211,55 @@ function NodeList() {
   );
 }
 
+function WeatherWidget({ weather }: { weather: WeatherForecast | null }) {
+  if (!weather) return null;
+  const { rainProbability, description, nextRainHours, tempOutdoor } = weather;
+
+  const rainColor =
+    rainProbability >= 70 ? "text-blue-400 border-blue-500/30 bg-blue-500/5" :
+    rainProbability >= 40 ? "text-sky-400 border-sky-500/30 bg-sky-500/5" :
+    rainProbability >= 20 ? "text-slate-300 border-slate-500/20 bg-white/4" :
+    "text-slate-500 border-slate-700/30 bg-white/3";
+
+  return (
+    <div className={cn("flex items-center gap-3 rounded-2xl border px-5 py-3.5", rainColor)}>
+      <div className="flex flex-col">
+        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-0.5">Pronóstico · La Malinche</p>
+        <p className="text-sm font-semibold capitalize">{description}</p>
+      </div>
+      <div className="ml-auto flex items-center gap-4 text-right">
+        {tempOutdoor != null && (
+          <div>
+            <p className="text-[9px] text-slate-600">Temp. exterior</p>
+            <p className="text-sm font-black text-orange-400">{tempOutdoor.toFixed(1)} °C</p>
+          </div>
+        )}
+        <div>
+          <p className="text-[9px] text-slate-600">Prob. lluvia</p>
+          <p className="text-lg font-black">{rainProbability}%</p>
+        </div>
+        {nextRainHours != null && nextRainHours <= 9 && (
+          <div>
+            <p className="text-[9px] text-slate-600">Lluvia en</p>
+            <p className="text-sm font-black text-blue-400">~{nextRainHours}h</p>
+          </div>
+        )}
+        {rainProbability >= 20 && (
+          <div className="rounded-xl bg-blue-500/10 border border-blue-500/20 px-2 py-1 text-[10px] text-blue-400 font-semibold whitespace-nowrap">
+            ↓ riesgo reducido
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 export default function Dashboard() {
   const [chartData, setChartData] = useState<SensorReading[]>([]);
   const [prediction, setPrediction] = useState<ReturnType<typeof generatePrediction> | null>(null);
   const [time, setTime] = useState("");
+  const [weather, setWeather] = useState<WeatherForecast | null>(null);
 
   useEffect(() => {
     const data = generateHistoricalData();
@@ -222,7 +267,17 @@ export default function Dashboard() {
     setPrediction(generatePrediction(data));
     setTime(new Date().toLocaleTimeString("es-MX"));
     const iv = setInterval(() => setTime(new Date().toLocaleTimeString("es-MX")), 1000);
-    return () => clearInterval(iv);
+
+    async function fetchWeather() {
+      try {
+        const res = await fetch("/api/weather");
+        if (res.ok) setWeather(await res.json());
+      } catch { /* sin clave — ignorar */ }
+    }
+    fetchWeather();
+    const ivW = setInterval(fetchWeather, 10 * 60 * 1000);
+
+    return () => { clearInterval(iv); clearInterval(ivW); };
   }, []);
 
   const cur = currentReadings;
@@ -272,6 +327,7 @@ export default function Dashboard() {
 
         {/* Risk banner */}
         <RiskBanner level={cur.riskLevel} activeAlerts={2} />
+        <WeatherWidget weather={weather} />
 
         {/* Metric cards */}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -342,7 +398,11 @@ export default function Dashboard() {
 
         {/* Floating buttons */}
         <FloatingAlerts />
-        <FloatingAI />
+        <FloatingAI
+          rainProbability={weather?.rainProbability}
+          weatherDescription={weather?.description}
+          nextRainHours={weather?.nextRainHours}
+        />
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 py-3 border-t border-white/4">

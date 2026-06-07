@@ -16,7 +16,13 @@ const riskColors: Record<string, string> = {
   naranja: "text-orange-400", rojo: "text-red-400",
 };
 
-export default function FloatingAI() {
+interface Props {
+  rainProbability?: number;
+  weatherDescription?: string;
+  nextRainHours?: number | null;
+}
+
+export default function FloatingAI({ rainProbability, weatherDescription, nextRainHours }: Props) {
   const [open, setOpen]     = useState(false);
   const [result, setResult] = useState<AIResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -35,6 +41,9 @@ export default function FloatingAI() {
           pressure:    currentReadings.pressure,
           smoke:       currentReadings.smoke,
           location:    currentReadings.location,
+          rainProbability,
+          weatherDescription,
+          nextRainHours,
         }),
       });
       if (!res.ok) throw new Error(await res.text());
